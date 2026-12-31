@@ -1,0 +1,51 @@
+name: Deploy
+
+# Builds everything in AWS. You start it by hand from the Actions tab.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write # needed to log in to AWS without stored keys
+
+concurrency: terraform # deploy and destroy never run together
+
+env:
+  AWS_REGION: ap-south-1
+  TF_VAR_github_owner: ${{ github.repository_owner }}
+  TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: terraform
+    steps:
+      - uses: actions/checkout@v4
+      - name: Log in to AWS
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: Terraform init
+        run: |
+          terraform init \
+            -backend-config="bucket=${{ secrets.TF_STATE_BUCKET }}" \
+            -backend-config="key=pipeline-failure-helper/terraform.tfstate" \
+            -backend-config="region=$AWS_REGION"
+      - name: Terraform apply
+        run: terraform apply -auto-approve -var="aws_region=$AWS_REGION"
+      - name: Show the API address
+        run: |
+          {
+            echo "### Deployed"
+            echo "Save this as a repository variable named **EXPLAIN_URL**:"
+            echo '```'
+            terraform output -raw explain_url
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

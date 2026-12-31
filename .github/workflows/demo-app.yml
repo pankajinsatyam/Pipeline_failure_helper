@@ -1,0 +1,26 @@
+name: Demo app
+
+# A small pipeline that fails on purpose, so you can see the helper work.
+on:
+  workflow_dispatch:
+    inputs:
+      problem:
+        description: Which failure do you want to see?
+        type: choice
+        options:
+          - missing-package
+          - failing-test
+          - missing-file
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the demo app
+        env:
+          PROBLEM: ${{ inputs.problem }}
+        run: python3 demo/app.py "$PROBLEM"

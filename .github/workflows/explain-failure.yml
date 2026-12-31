@@ -1,0 +1,57 @@
+name: Explain failure
+
+# Starts by itself when a workflow listed below finishes.
+on:
+  workflow_run:
+    workflows: ["Demo app"] # add more workflow names here
+    types: [completed]
+
+permissions:
+  actions: read # to read the failed log
+  id-token: write # to prove to our API that we are this repo
+
+jobs:
+  explain:
+    if: github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPLAIN_URL: ${{ vars.EXPLAIN_URL }}
+      RUN_ID: ${{ github.event.workflow_run.id }}
+      RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      WORKFLOW: ${{ github.event.workflow_run.name }}
+    steps:
+      - name: Get the failed log
+        run: |
+          if [ -z "$EXPLAIN_URL" ]; then
+            echo "::error::Add the EXPLAIN_URL repository variable first (see README)"
+            exit 1
+          fi
+          gh run view "$RUN_ID" --attempt "$RUN_ATTEMPT" --log-failed \
+            -R "$GITHUB_REPOSITORY" > full.log
+          tail -n 300 full.log > failed.log
+
+      - name: Ask the helper
+        run: |
+          # Get a short-lived token from GitHub. No password is stored anywhere.
+          TOKEN=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=pipeline-failure-helper" | jq -r .value)
+          echo "::add-mask::$TOKEN"
+
+          # Put the log and run details into one JSON file.
+          jq -n --rawfile log failed.log \
+            --arg workflow "$WORKFLOW" --arg run_id "$RUN_ID" \
+            --arg run_attempt "$RUN_ATTEMPT" --arg run_url "$RUN_URL" \
+            '{workflow: $workflow, run_id: $run_id, run_attempt: $run_attempt, run_url: $run_url, log: $log}' \
+            > request.json
+
+          curl -sS --fail-with-body --max-time 40 -X POST "$EXPLAIN_URL" \
+            -H "Authorization: Bearer $TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @request.json -o answer.json || { cat answer.json; exit 1; }
+
+      - name: Show the answer
+        run: |
+          jq -r '"### Why it failed\n\(.summary)\n\n**Likely cause:** \(.likely_cause)\n\n**Suggested fix:** \(.suggested_fix)\n\n**Confidence:** \(.confidence)\n\n_Written by AI. Please check before you change anything._"' \
+            answer.json | tee -a "$GITHUB_STEP_SUMMARY"

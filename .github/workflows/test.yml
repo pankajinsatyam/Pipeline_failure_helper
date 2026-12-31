@@ -1,0 +1,29 @@
+name: Test
+
+# Checks the code. Does not touch AWS.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Test the Lambda code
+        run: |
+          pip install boto3 pytest
+          pytest -q tests
+      - uses: hashicorp/setup-terraform@v3
+      - name: Check the Terraform code
+        working-directory: terraform
+        run: |
+          terraform fmt -check
+          terraform init -backend=false
+          terraform validate
