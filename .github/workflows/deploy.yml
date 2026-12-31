@@ -3,6 +3,15 @@ name: Deploy
 # Builds everything in AWS. You start it by hand from the Actions tab.
 on:
   workflow_dispatch:
+    inputs:
+      ai_provider:
+        description: Who should explain the failures? (sample = no AI)
+        type: choice
+        default: sample
+        options:
+          - sample
+          - openai
+          - bedrock
 
 permissions:
   contents: read
@@ -13,6 +22,7 @@ concurrency: terraform # deploy and destroy never run together
 env:
   AWS_REGION: ap-south-1
   TF_VAR_github_owner: ${{ github.repository_owner }}
+  TF_VAR_ai_provider: ${{ inputs.ai_provider }}
   TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
 
 jobs:
