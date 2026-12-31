@@ -18,7 +18,7 @@ resource "aws_iam_role" "lambda" {
   })
 }
 
-# Least privilege: only the four things the Lambda really does.
+# Least privilege: only the things the Lambda really does.
 resource "aws_iam_role_policy" "lambda" {
   name = "permissions"
   role = aws_iam_role.lambda.id
@@ -36,6 +36,12 @@ resource "aws_iam_role_policy" "lambda" {
           "arn:aws:bedrock:${var.aws_region}::foundation-model/${var.model_name}",
           "arn:aws:bedrock:::foundation-model/${var.model_name}",
         ]
+      },
+      {
+        Sid      = "ReadTheOpenAIKey"
+        Effect   = "Allow"
+        Action   = "ssm:GetParameter"
+        Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:parameter${var.openai_key_name}"
       },
       {
         Sid      = "SaveTheAnswer"
@@ -77,10 +83,13 @@ resource "aws_lambda_function" "helper" {
 
   environment {
     variables = {
-      MODEL_ID     = "global.${var.model_name}"
-      TABLE_NAME   = aws_dynamodb_table.failures.name
-      TOPIC_ARN    = aws_sns_topic.alerts.arn
-      GITHUB_OWNER = var.github_owner
+      AI_PROVIDER     = var.ai_provider
+      MODEL_ID        = "global.${var.model_name}"
+      OPENAI_MODEL    = var.openai_model
+      OPENAI_KEY_NAME = var.openai_key_name
+      TABLE_NAME      = aws_dynamodb_table.failures.name
+      TOPIC_ARN       = aws_sns_topic.alerts.arn
+      GITHUB_OWNER    = var.github_owner
     }
   }
 

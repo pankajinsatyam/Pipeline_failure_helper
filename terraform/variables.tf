@@ -21,6 +21,29 @@ variable "alert_email" {
   sensitive   = true
 }
 
+variable "ai_provider" {
+  description = "Who explains the log: bedrock, openai, or sample (no AI)"
+  type        = string
+  default     = "sample"
+
+  validation {
+    condition     = contains(["bedrock", "openai", "sample"], var.ai_provider)
+    error_message = "ai_provider must be bedrock, openai or sample."
+  }
+}
+
+variable "openai_model" {
+  description = "OpenAI model, used only when ai_provider is openai"
+  type        = string
+  default     = "gpt-6-luna"
+}
+
+variable "openai_key_name" {
+  description = "Parameter Store name that holds the OpenAI key. You create it by hand, so the key never enters Terraform"
+  type        = string
+  default     = "/pipeline-failure-helper/openai-api-key"
+}
+
 variable "model_name" {
   description = "Bedrock model. From Mumbai, Nova 2 Lite works through its 'global' profile"
   type        = string

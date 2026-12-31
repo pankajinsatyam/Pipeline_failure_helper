@@ -49,9 +49,13 @@ jobs:
           curl -sS --fail-with-body --max-time 40 -X POST "$EXPLAIN_URL" \
             -H "Authorization: Bearer $TOKEN" \
             -H "Content-Type: application/json" \
-            --data-binary @request.json -o answer.json || { cat answer.json; exit 1; }
+            --data-binary @request.json -o answer.json || {
+              REASON=$(jq -r '.error // .message // "unknown"' answer.json 2>/dev/null || echo "no reply from the API")
+              echo "::error::The helper could not answer: $REASON"
+              exit 1
+            }
 
       - name: Show the answer
         run: |
-          jq -r '"### Why it failed\n\(.summary)\n\n**Likely cause:** \(.likely_cause)\n\n**Suggested fix:** \(.suggested_fix)\n\n**Confidence:** \(.confidence)\n\n_Written by AI. Please check before you change anything._"' \
+          jq -r '"### Why it failed\n\(.summary)\n\n**Likely cause:** \(.likely_cause)\n\n**Suggested fix:** \(.suggested_fix)\n\n**Confidence:** \(.confidence)\n\n_\(.note)_"' \
             answer.json | tee -a "$GITHUB_STEP_SUMMARY"
